@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "solidpacket",
+  "version": "${version}",
+
+  "name": "SolidPacket",
+  "description": "No more strange bad packet id disconnect",
+  "authors": [
+    "Gungun974"
+  ],
+  "contact": {
+    "homepage": "",
+    "sources": "https://github.com/gungun974/bta-solidpacket"
+  },
+
+  "icon": "icon.png",
+  "license": "CC0-1.0",
+
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "gungun974.solidpacket.SolidPacket"
+    ]
+  },
+  "mixins": [
+    "solidpacket.mixins.json"
+  ],
+  "depends": {
+  },
+  "suggests": {
+  }
+}

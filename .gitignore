@@ -1,0 +1,7 @@
+/run/
+/out/
+/.idea/
+/build/
+/.gradle/
+/local-lib/
+/run-server/
