@@ -20,6 +20,28 @@ public abstract class PacketMixin {
     @Shadow @Final private static Set serverBoundPacketIds;
     @Shadow @Final private static Set clientBoundPacketIds;
 
+    @Unique
+    private static final ThreadLocal<byte[]> readBuffer =
+            ThreadLocal.withInitial(() -> new byte[32]);
+
+    @Unique
+    private static void ensureReadCapacity(int minCapacity) {
+        int oldCapacity = readBuffer.get().length;
+        if (minCapacity > oldCapacity) {
+            int newCapacity = newLength(oldCapacity, minCapacity - oldCapacity, oldCapacity);
+            readBuffer.set(new byte[newCapacity]);
+        }
+    }
+
+    @Unique
+    private static int newLength(int oldLength, int minGrowth, int prefGrowth) {
+        int newLength = oldLength + Math.max(minGrowth, prefGrowth >> 1);
+        if (newLength < 0) {
+            throw new OutOfMemoryError("Array size too large");
+        }
+        return newLength;
+    }
+
     @Inject(method = "readPacket", at = @At("HEAD"), cancellable = true)
     private static void readPacket(DataInputStream dis, boolean isServer, CallbackInfoReturnable<Packet> cir) throws IOException {
         cir.cancel();
@@ -55,22 +77,87 @@ public abstract class PacketMixin {
                 throw new IOException("Bad packet id " + id);
             }
 
-            BoundedInputStream bin = new BoundedInputStream(dis, length);
-            DataInputStream innerDis = new DataInputStream(bin);
+            if (true)  {
+                ensureReadCapacity(length);
 
-            Packet packet = Packet.getNewPacket(id);
-            if (packet == null) throw new IOException("Bad packet id " + id);
+                dis.readFully(readBuffer.get(), 0, length);
 
-            packet.read(innerDis);
+                ByteArrayInputStream bais = new ByteArrayInputStream(readBuffer.get());
 
-            int leftover = bin.getRemaining();
-            if (leftover > 0) {
-                long skipped = bin.skip(leftover);
-                SolidPacket.LOGGER.warn("Packet id {} didn't read everything ({} bytes left)", id, (leftover - skipped));
+                BoundedInputStream bin = new BoundedInputStream(bais, length);
+
+                DataInputStream innerDis = new DataInputStream(bin);
+
+                Packet packet = Packet.getNewPacket(id);
+                if (packet == null) throw new IOException("Bad packet id " + id);
+
+                packet.read(innerDis);
+
+                int leftover = bin.getRemaining();
+                if (leftover > 0) {
+                    byte[] dumpData = readBuffer.get();
+
+                    StringBuilder dump = new StringBuilder();
+                    dump.append(String.format(
+                            "Packet id %d didn't read everything (%d bytes left)\n--- DUMP (len %d) ---\n",
+                            id, (leftover), length
+                    ));
+
+                    final String RED = "\u001B[31m";
+                    final String RESET = "\u001B[0m";
+
+                    int unreadStart = length - leftover;
+                    if (unreadStart < 0) unreadStart = length - leftover;
+
+                    for (int i = 0; i < length; i += 16) {
+                        dump.append(String.format("%04X: ", i));
+
+                        StringBuilder ascii = new StringBuilder();
+                        for (int j = 0; j < 16 && (i + j) < length; j++) {
+                            int index = i + j;
+                            byte b = dumpData[index];
+
+                            boolean isUnread = index >= unreadStart;
+
+                            if (isUnread) dump.append(RED);
+                            dump.append(String.format("%02X ", b));
+                            if (isUnread) dump.append(RESET);
+
+                            char c = (b >= 32 && b < 127) ? (char) b : '.';
+                            if (isUnread) ascii.append(RED).append(c).append(RESET);
+                            else ascii.append(c);
+                        }
+
+                        int hexLen = (16 - Math.min(16, length - i)) * 3;
+                        for (int s = 0; s < hexLen; s++) dump.append(' ');
+
+                        dump.append(" | ").append(ascii).append('\n');
+                    }
+
+                    dump.append("--- END OF DUMP ---\n");
+                    SolidPacket.LOGGER.warn(dump.toString());
+                }
+
+                cir.setReturnValue(packet);
+
+            } else {
+                BoundedInputStream bin = new BoundedInputStream(dis, length);
+
+                DataInputStream innerDis = new DataInputStream(bin);
+
+                Packet packet = Packet.getNewPacket(id);
+                if (packet == null) throw new IOException("Bad packet id " + id);
+
+                packet.read(innerDis);
+
+                int leftover = bin.getRemaining();
+                if (leftover > 0) {
+                    SolidPacket.LOGGER.warn("Packet id {} didn't read everything ({} bytes left)", id, (leftover));
+                }
+
+                cir.setReturnValue(packet);
+
             }
-
-            cir.setReturnValue(packet);
-
         } catch (EOFException eof) {
             SolidPacket.LOGGER.warn("PACKET: Reached end of stream");
             cir.setReturnValue(null);
