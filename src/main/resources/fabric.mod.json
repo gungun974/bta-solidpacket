@@ -20,6 +20,12 @@
   "entrypoints": {
     "main": [
       "gungun974.solidpacket.SolidPacket"
+    ],
+    "beforeGameStart": [
+      "gungun974.solidpacket.SolidPacket"
+    ],
+    "afterGameStart": [
+      "gungun974.solidpacket.SolidPacket"
     ]
   },
   "mixins": [

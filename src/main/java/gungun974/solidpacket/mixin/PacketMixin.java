@@ -77,7 +77,7 @@ public abstract class PacketMixin {
                 throw new IOException("Bad packet id " + id);
             }
 
-            if (true)  {
+            if (SolidPacket.SCAN_AND_DUMP_LEFTOVER_PACKET)  {
                 ensureReadCapacity(length);
 
                 dis.readFully(readBuffer.get(), 0, length);
